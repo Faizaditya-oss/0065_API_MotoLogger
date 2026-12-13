@@ -158,12 +158,9 @@
 ### 📅 Minggu 2 (Target) - Testing & Documentation
 **Status: ⏳ BELUM MULAI**
 
-- [ ] Unit test controllers (jest + supertest)
-- [ ] Integration test auth flow & RBAC
-- [ ] API documentation (Swagger/OpenAPI)
-- [ ] Postman collection export
-- [ ] Error handling standardization
-- [ ] Rate limiting & security headers (helmet)
+- [x] Memastikan backend dengan frontend terintegrasi
+- [x] Testing fitur Registrasi & Login
+- [x] Membedakan dashboard admin, mekanik, pelanggan.
 
 ---
 
