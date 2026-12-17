@@ -1,5 +1,28 @@
 const { query } = require('../config/db');
 
+const getMyKendaraan = async (req, res) => {
+  try {
+    const result = await query(
+      `SELECT k.id, k.pelanggan_id, k.merk, k.model, k.tahun, k.nomor_polisi,
+              k.warna, k.km_terakhir, k.created_at
+       FROM kendaraan k
+       JOIN pelanggan p ON p.id = k.pelanggan_id
+       WHERE p.user_id = $1
+       ORDER BY k.created_at DESC`,
+      [req.user.id]
+    );
+
+    return res.json({ success: true, data: result.rows });
+  } catch (error) {
+    console.error('Get own vehicles error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Terjadi kesalahan server',
+      code: 'SERVER_ERROR',
+    });
+  }
+};
+
 const getAllKendaraan = async (req, res) => {
   try {
     const { page = 1, limit = 10, search = '', pelanggan_id } = req.query;
@@ -37,8 +60,10 @@ const getAllKendaraan = async (req, res) => {
 
     const result = await query(
       `SELECT k.id, k.merk, k.model, k.tahun, k.nomor_polisi, k.nomor_rangka, k.nomor_mesin, k.warna, k.cc,
+              k.km_terakhir, k.foto, k.is_active,
               k.created_at, k.updated_at,
-              p.id as pelanggan_id, p.nama_lengkap as pelanggan_nama, p.no_telepon as pelanggan_telepon
+              p.id as pelanggan_id, p.user_id as pelanggan_user_id,
+              p.nama_lengkap as pelanggan_nama, p.no_telepon as pelanggan_telepon
        FROM kendaraan k
        JOIN pelanggan p ON k.pelanggan_id = p.id
        ${whereClause}
@@ -117,7 +142,7 @@ const getKendaraanById = async (req, res) => {
 
 const createKendaraan = async (req, res) => {
   try {
-    const { pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc } = req.body;
+    const { pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir = 0, foto = null } = req.body;
 
     const pelangganCheck = await query(
       'SELECT id FROM pelanggan WHERE id = $1',
@@ -160,10 +185,10 @@ const createKendaraan = async (req, res) => {
     }
 
     const result = await query(
-      `INSERT INTO kendaraan (pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING id, pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, created_at`,
-      [pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc]
+      `INSERT INTO kendaraan (pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir, foto)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING id, pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir, foto, is_active, created_at`,
+      [pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir, foto]
     );
 
     res.status(201).json({
@@ -184,7 +209,7 @@ const createKendaraan = async (req, res) => {
 const updateKendaraan = async (req, res) => {
   try {
     const { id } = req.params;
-    const { merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc } = req.body;
+    const { merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir, foto } = req.body;
 
     const existingPolisi = await query(
       'SELECT id FROM kendaraan WHERE nomor_polisi = $1 AND id != $2',
@@ -215,10 +240,11 @@ const updateKendaraan = async (req, res) => {
 
     const result = await query(
       `UPDATE kendaraan 
-       SET merk = $1, model = $2, tahun = $3, nomor_polisi = $4, nomor_rangka = $5, nomor_mesin = $6, warna = $7, cc = $8
-       WHERE id = $9
-       RETURNING id, pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, updated_at`,
-      [merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, id]
+       SET merk = $1, model = $2, tahun = $3, nomor_polisi = $4, nomor_rangka = $5, nomor_mesin = $6, warna = $7, cc = $8,
+           km_terakhir = COALESCE($9, km_terakhir), foto = COALESCE($10, foto), updated_at = CURRENT_TIMESTAMP
+       WHERE id = $11
+       RETURNING id, pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir, foto, is_active, updated_at`,
+      [merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir, foto, id]
     );
 
     if (result.rows.length === 0) {
@@ -293,7 +319,7 @@ const getKendaraanByPelanggan = async (req, res) => {
     const { pelangganId } = req.params;
 
     const result = await query(
-      `SELECT id, merk, model, tahun, nomor_polisi, warna, cc, created_at
+      `SELECT id, pelanggan_id, merk, model, tahun, nomor_polisi, warna, cc, km_terakhir, foto, is_active, created_at
        FROM kendaraan
        WHERE pelanggan_id = $1
        ORDER BY created_at DESC`,
@@ -315,6 +341,7 @@ const getKendaraanByPelanggan = async (req, res) => {
 };
 
 module.exports = {
+  getMyKendaraan,
   getAllKendaraan,
   getKendaraanById,
   createKendaraan,

@@ -1,5 +1,33 @@
 const { query } = require('../config/db');
 
+const getMyProfile = async (req, res) => {
+  try {
+    const result = await query(
+      `SELECT id, user_id, nama_lengkap, no_telepon, email, alamat, created_at, updated_at
+       FROM pelanggan
+       WHERE user_id = $1`,
+      [req.user.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Profil pelanggan belum terhubung dengan akun ini',
+        code: 'CUSTOMER_PROFILE_NOT_FOUND',
+      });
+    }
+
+    return res.json({ success: true, data: result.rows[0] });
+  } catch (error) {
+    console.error('Get own customer profile error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Terjadi kesalahan server',
+      code: 'SERVER_ERROR',
+    });
+  }
+};
+
 const getAllPelanggan = async (req, res) => {
   try {
     const { page = 1, limit = 10, search = '' } = req.query;
@@ -10,7 +38,7 @@ const getAllPelanggan = async (req, res) => {
     let paramIndex = 1;
 
     if (search) {
-      whereClause += ` AND (nama_lengkap ILIKE $${paramIndex} OR no_telepon ILIKE $${paramIndex} OR email ILIKE $${paramIndex})`;
+      whereClause += ` AND (p.nama_lengkap ILIKE $${paramIndex} OR p.no_telepon ILIKE $${paramIndex})`;
       params.push(`%${search}%`);
       paramIndex++;
     }
@@ -18,16 +46,20 @@ const getAllPelanggan = async (req, res) => {
     params.push(limit, offset);
 
     const countResult = await query(
-      `SELECT COUNT(*) FROM pelanggan ${whereClause}`,
+      `SELECT COUNT(*) FROM pelanggan p ${whereClause}`,
       params.slice(0, -2)
     );
 
     const total = parseInt(countResult.rows[0].count);
 
     const result = await query(
-      `SELECT id, nama_lengkap, no_telepon, email, alamat, created_at, updated_at
-       FROM pelanggan ${whereClause}
-       ORDER BY created_at DESC
+      `SELECT p.id, p.user_id, p.nama_lengkap, p.no_telepon, p.email, p.alamat,
+              p.created_at, p.updated_at, COUNT(k.id)::INTEGER AS jumlah_kendaraan
+       FROM pelanggan p
+       LEFT JOIN kendaraan k ON k.pelanggan_id = p.id
+       ${whereClause}
+       GROUP BY p.id
+       ORDER BY p.created_at DESC
        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
       params
     );
@@ -93,7 +125,22 @@ const getPelangganById = async (req, res) => {
 
 const createPelanggan = async (req, res) => {
   try {
-    const { nama_lengkap, no_telepon, email, alamat } = req.body;
+    const { nama_lengkap, no_telepon, email, alamat, user_id = null } = req.body;
+
+    if (user_id) {
+      const account = await query(
+        "SELECT id FROM users WHERE id = $1 AND role = 'pelanggan' AND is_active = true",
+        [user_id]
+      );
+      if (account.rows.length === 0) {
+        return res.status(400).json({ success: false, message: 'Akun aplikasi aktif dengan role pelanggan tidak ditemukan', code: 'INVALID_CUSTOMER_USER' });
+      }
+
+      const linkedProfile = await query('SELECT id FROM pelanggan WHERE user_id = $1', [user_id]);
+      if (linkedProfile.rows.length > 0) {
+        return res.status(409).json({ success: false, message: 'Akun tersebut sudah memiliki profil pelanggan. Gunakan profil yang ada.', code: 'CUSTOMER_PROFILE_EXISTS' });
+      }
+    }
 
     const existing = await query(
       'SELECT id FROM pelanggan WHERE no_telepon = $1',
@@ -123,10 +170,10 @@ const createPelanggan = async (req, res) => {
     }
 
     const result = await query(
-      `INSERT INTO pelanggan (nama_lengkap, no_telepon, email, alamat)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, nama_lengkap, no_telepon, email, alamat, created_at`,
-      [nama_lengkap, no_telepon, email, alamat]
+      `INSERT INTO pelanggan (user_id, nama_lengkap, no_telepon, email, alamat)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, user_id, nama_lengkap, no_telepon, email, alamat, created_at`,
+      [user_id, nama_lengkap, no_telepon, email, alamat]
     );
 
     res.status(201).json({
@@ -176,11 +223,6 @@ const updatePelanggan = async (req, res) => {
       }
     }
 
-    const kendaraanCheck = await query(
-      'SELECT COUNT(*) FROM kendaraan WHERE pelanggan_id = $1',
-      [id]
-    );
-
     const result = await query(
       `UPDATE pelanggan 
        SET nama_lengkap = $1, no_telepon = $2, email = $3, alamat = $4
@@ -216,31 +258,27 @@ const deletePelanggan = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const kendaraanCheck = await query(
-      'SELECT COUNT(*) FROM kendaraan WHERE pelanggan_id = $1',
-      [id]
-    );
-
-    if (parseInt(kendaraanCheck.rows[0].count) > 0) {
-      return res.status(409).json({
-        success: false,
-        message: 'Tidak dapat menghapus pelanggan yang memiliki data kendaraan',
-        code: 'PELANGGAN_HAS_KENDARAAN',
-      });
-    }
-
     const servisCheck = await query(
       `SELECT COUNT(*) FROM servis s
        JOIN kendaraan k ON s.kendaraan_id = k.id
-       WHERE k.pelanggan_id = $1`,
+       WHERE k.pelanggan_id = $1 AND s.status IN ('menunggu', 'proses')`,
       [id]
     );
 
     if (parseInt(servisCheck.rows[0].count) > 0) {
       return res.status(409).json({
         success: false,
-        message: 'Tidak dapat menghapus pelanggan yang memiliki riwayat servis',
-        code: 'PELANGGAN_HAS_SERVIS',
+        message: 'Pelanggan masih memiliki pesanan servis aktif (menunggu/dikerjakan) dan tidak dapat dihapus.',
+        code: 'PELANGGAN_HAS_ACTIVE_SERVIS',
+      });
+    }
+
+    const kendaraanCheck = await query('SELECT COUNT(*) FROM kendaraan WHERE pelanggan_id = $1', [id]);
+    if (parseInt(kendaraanCheck.rows[0].count) > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Pelanggan masih memiliki data kendaraan. Hapus atau pindahkan kendaraan terlebih dahulu sebelum menghapus pelanggan.',
+        code: 'PELANGGAN_HAS_KENDARAAN',
       });
     }
 
@@ -272,6 +310,7 @@ const deletePelanggan = async (req, res) => {
 };
 
 module.exports = {
+  getMyProfile,
   getAllPelanggan,
   getPelangganById,
   createPelanggan,

@@ -24,6 +24,7 @@ const roleMiddleware = (...allowedRoles) => {
 
 const adminOnly = roleMiddleware('admin');
 const mekanikOnly = roleMiddleware('mekanik');
+const pelangganOnly = roleMiddleware('pelanggan');
 const adminOrMekanik = roleMiddleware('admin', 'mekanik');
 
 const canManageUsers = roleMiddleware('admin');
@@ -48,6 +49,7 @@ module.exports = {
   roleMiddleware,
   adminOnly,
   mekanikOnly,
+  pelangganOnly,
   adminOrMekanik,
   canManageUsers,
   canManagePelanggan,

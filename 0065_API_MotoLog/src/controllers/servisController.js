@@ -9,6 +9,34 @@ const generateNomorServis = () => {
   return `SRV-${year}${month}${day}${random}`;
 };
 
+const getMyServis = async (req, res) => {
+  try {
+    const rawLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50;
+    const result = await query(
+      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.total_biaya,
+              s.tanggal_masuk, s.tanggal_selesai, s.tanggal_diambil,
+              k.id AS kendaraan_id, k.nomor_polisi, k.merk, k.model
+       FROM servis s
+       JOIN kendaraan k ON k.id = s.kendaraan_id
+       JOIN pelanggan p ON p.id = k.pelanggan_id
+       WHERE p.user_id = $1
+       ORDER BY s.tanggal_masuk DESC
+       LIMIT $2`,
+      [req.user.id, limit]
+    );
+
+    return res.json({ success: true, data: result.rows });
+  } catch (error) {
+    console.error('Get own service history error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Terjadi kesalahan server',
+      code: 'SERVER_ERROR',
+    });
+  }
+};
+
 const getAllServis = async (req, res) => {
   try {
     const { page = 1, limit = 10, search = '', status = '', mekanik_id, start_date, end_date } = req.query;
@@ -25,8 +53,13 @@ const getAllServis = async (req, res) => {
     }
 
     if (search) {
-      whereClause += ` AND (s.nomor_servis ILIKE $${paramIndex} OR k.nomor_polisi ILIKE $${paramIndex} OR p.nama_lengkap ILIKE $${paramIndex} OR s.keluhan ILIKE $${paramIndex})`;
-      params.push(`%${search}%`);
+      whereClause += ` AND (s.nomor_servis ILIKE $${paramIndex} OR k.nomor_polisi ILIKE $${paramIndex} OR p.nama_lengkap ILIKE $${paramIndex} OR s.keluhan ILIKE $${paramIndex} OR s.status ILIKE $${paramIndex})`;
+      const normalizedSearch = ({
+        'belum diperbaiki': 'menunggu',
+        'dikerjakan': 'proses',
+        'dibatalkan': 'batal',
+      })[search.trim().toLowerCase()] || search;
+      params.push(`%${normalizedSearch}%`);
       paramIndex++;
     }
 
@@ -67,7 +100,7 @@ const getAllServis = async (req, res) => {
     const total = parseInt(countResult.rows[0].count);
 
     const result = await query(
-      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya, 
+      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya, s.km_saat_servis, s.biaya_jasa,
               s.tanggal_masuk, s.tanggal_selesai, s.tanggal_diambil, s.catatan,
               s.created_at, s.updated_at,
               k.id as kendaraan_id, k.merk, k.model, k.nomor_polisi, k.tahun,
@@ -103,13 +136,43 @@ const getAllServis = async (req, res) => {
   }
 };
 
+// Mekanik hanya menerima antrean aktif yang secara eksplisit ditugaskan kepadanya.
+const getMyAssignedServis = async (req, res) => {
+  try {
+    const rawLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50;
+    const result = await query(
+      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.tanggal_masuk,
+              k.merk, k.model, k.nomor_polisi,
+              p.nama_lengkap AS pelanggan_nama, p.no_telepon AS pelanggan_telepon
+       FROM servis s
+       JOIN kendaraan k ON k.id = s.kendaraan_id
+       JOIN pelanggan p ON p.id = k.pelanggan_id
+       WHERE s.mekanik_id = $1 AND s.status IN ('menunggu', 'proses')
+       ORDER BY CASE s.status WHEN 'menunggu' THEN 0 ELSE 1 END, s.tanggal_masuk ASC
+       LIMIT $2`,
+      [req.user.id, limit]
+    );
+
+    return res.json({ success: true, data: result.rows });
+  } catch (error) {
+    console.error('Get assigned mechanic queue error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Antrean pesanan mekanik gagal dimuat',
+      code: 'SERVER_ERROR',
+    });
+  }
+};
+
 const getServisById = async (req, res) => {
   try {
     const { id } = req.params;
 
     const result = await query(
-      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya, 
+      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya,
               s.tanggal_masuk, s.tanggal_selesai, s.tanggal_diambil, s.catatan,
+              s.km_saat_servis, s.biaya_jasa,
               s.created_at, s.updated_at,
               k.id as kendaraan_id, k.merk, k.model, k.nomor_polisi, k.tahun, k.warna, k.cc,
               p.id as pelanggan_id, p.nama_lengkap as pelanggan_nama, p.no_telepon as pelanggan_telepon, p.email as pelanggan_email, p.alamat as pelanggan_alamat,
@@ -123,6 +186,14 @@ const getServisById = async (req, res) => {
     );
 
     if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Servis tidak ditemukan',
+        code: 'SERVIS_NOT_FOUND',
+      });
+    }
+
+    if (req.user.role === 'mekanik' && result.rows[0].mekanik_id !== req.user.id) {
       return res.status(404).json({
         success: false,
         message: 'Servis tidak ditemukan',
@@ -162,7 +233,8 @@ const createServis = async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    const { kendaraan_id, mekanik_id, keluhan, diagnosa, catatan, detail_servis } = req.body;
+    const { kendaraan_id, mekanik_id, keluhan, diagnosa, catatan, detail_servis,
+      tanggal_masuk, km_saat_servis = 0, biaya_jasa = 0 } = req.body;
 
     const kendaraanCheck = await client.query(
       'SELECT id FROM kendaraan WHERE id = $1',
@@ -194,21 +266,29 @@ const createServis = async (req, res) => {
     }
 
     let finalMekanikId = mekanik_id;
-    if (req.user.role === 'mekanik' && !mekanik_id) {
+    if (req.user.role === 'mekanik') {
+      if (mekanik_id && mekanik_id !== req.user.id) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({
+          success: false,
+          message: 'Mekanik tidak dapat membuat pesanan untuk mekanik lain',
+          code: 'FORBIDDEN',
+        });
+      }
       finalMekanikId = req.user.id;
     }
 
     const nomorServis = generateNomorServis();
 
     const servisResult = await client.query(
-      `INSERT INTO servis (nomor_servis, kendaraan_id, mekanik_id, keluhan, diagnosa, catatan, status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'menunggu')
-       RETURNING id, nomor_servis, kendaraan_id, mekanik_id, keluhan, diagnosa, catatan, status, total_biaya, tanggal_masuk`,
-      [nomorServis, kendaraan_id, finalMekanikId, keluhan, diagnosa, catatan]
+      `INSERT INTO servis (nomor_servis, kendaraan_id, mekanik_id, keluhan, diagnosa, catatan, status, tanggal_masuk, km_saat_servis, biaya_jasa)
+       VALUES ($1, $2, $3, $4, $5, $6, 'menunggu', COALESCE($7::timestamptz, CURRENT_TIMESTAMP), $8, $9)
+       RETURNING id, nomor_servis, kendaraan_id, mekanik_id, keluhan, diagnosa, catatan, status,
+                 total_biaya, tanggal_masuk, km_saat_servis, biaya_jasa`,
+      [nomorServis, kendaraan_id, finalMekanikId, keluhan, diagnosa, catatan, tanggal_masuk || null, km_saat_servis, biaya_jasa]
     );
 
     const servis = servisResult.rows[0];
-    let totalBiaya = 0;
 
     if (detail_servis && detail_servis.length > 0) {
       for (const item of detail_servis) {
@@ -248,9 +328,7 @@ const createServis = async (req, res) => {
           });
         }
 
-        const hargaSatuan = parseFloat(sparepart.harga_jual);
-        const subtotal = hargaSatuan * parseInt(jumlah);
-        totalBiaya += subtotal;
+        const hargaSatuan = sparepart.harga_jual;
 
         await client.query(
           `INSERT INTO detail_servis (servis_id, sparepart_id, jumlah, harga_satuan)
@@ -266,15 +344,19 @@ const createServis = async (req, res) => {
     }
 
     await client.query(
-      'UPDATE servis SET total_biaya = $1 WHERE id = $2',
-      [totalBiaya, servis.id]
+      `UPDATE servis s
+       SET total_biaya = s.biaya_jasa + COALESCE(
+         (SELECT SUM(ds.jumlah * ds.harga_satuan) FROM detail_servis ds WHERE ds.servis_id = s.id), 0
+       )
+       WHERE s.id = $1`,
+      [servis.id]
     );
 
     await client.query('COMMIT');
 
     const finalResult = await query(
-      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya, 
-              s.tanggal_masuk, s.catatan,
+      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya,
+              s.tanggal_masuk, s.catatan, s.km_saat_servis, s.biaya_jasa,
               k.id as kendaraan_id, k.merk, k.model, k.nomor_polisi,
               p.id as pelanggan_id, p.nama_lengkap as pelanggan_nama, p.no_telepon as pelanggan_telepon,
               u.id as mekanik_id, u.nama_lengkap as mekanik_nama
@@ -322,10 +404,11 @@ const updateServis = async (req, res) => {
     await client.query('BEGIN');
 
     const { id } = req.params;
-    const { status, diagnosa, catatan, mekanik_id, detail_servis } = req.body;
+    const { status, diagnosa, catatan, mekanik_id, detail_servis,
+      keluhan, tanggal_masuk, km_saat_servis, biaya_jasa } = req.body;
 
     const servisCheck = await client.query(
-      'SELECT id, status, total_biaya FROM servis WHERE id = $1',
+      'SELECT id, status, total_biaya, biaya_jasa, mekanik_id FROM servis WHERE id = $1',
       [id]
     );
 
@@ -340,12 +423,34 @@ const updateServis = async (req, res) => {
 
     const currentServis = servisCheck.rows[0];
 
+    if (req.user.role === 'mekanik') {
+      const includesAdminFields = ['keluhan', 'tanggal_masuk', 'km_saat_servis', 'biaya_jasa', 'mekanik_id', 'diagnosa', 'catatan']
+        .some((field) => Object.prototype.hasOwnProperty.call(req.body, field));
+      if (includesAdminFields) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({
+          success: false,
+          message: 'Mekanik hanya dapat mengubah status dan detail sparepart',
+          code: 'FORBIDDEN',
+        });
+      }
+    }
+
     if (req.user.role === 'mekanik' && currentServis.mekanik_id !== req.user.id) {
       await client.query('ROLLBACK');
       return res.status(403).json({
         success: false,
         message: 'Tidak memiliki akses untuk mengubah servis ini',
         code: 'FORBIDDEN',
+      });
+    }
+
+    if (req.user.role === 'mekanik' && Array.isArray(detail_servis) && currentServis.status !== 'proses') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        message: 'Sparepart hanya dapat dicatat pada servis yang sedang dikerjakan',
+        code: 'INVALID_STATUS_FOR_PARTS',
       });
     }
 
@@ -365,6 +470,15 @@ const updateServis = async (req, res) => {
       }
     }
 
+    if (req.user.role === 'mekanik' && mekanik_id && mekanik_id !== req.user.id) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({
+        success: false,
+        message: 'Mekanik tidak dapat memindahkan servis ke mekanik lain',
+        code: 'FORBIDDEN',
+      });
+    }
+
     const updates = [];
     const values = [];
     let paramIndex = 1;
@@ -376,9 +490,39 @@ const updateServis = async (req, res) => {
 
       if (status === 'selesai' && currentServis.status !== 'selesai') {
         updates.push(`tanggal_selesai = CURRENT_TIMESTAMP`);
-      } else if (status === 'diambil' && currentServis.status !== 'diambil') {
-        updates.push(`tanggal_diambil = CURRENT_TIMESTAMP`);
+      } else if (status !== 'selesai' && status !== 'diambil') {
+        updates.push(`tanggal_selesai = NULL`);
       }
+
+      if (status === 'diambil' && currentServis.status !== 'diambil') {
+        updates.push(`tanggal_diambil = CURRENT_TIMESTAMP`);
+      } else if (status !== 'diambil') {
+        updates.push(`tanggal_diambil = NULL`);
+      }
+    }
+
+    if (keluhan !== undefined) {
+      updates.push(`keluhan = $${paramIndex}`);
+      values.push(keluhan);
+      paramIndex++;
+    }
+
+    if (tanggal_masuk !== undefined) {
+      updates.push(`tanggal_masuk = $${paramIndex}`);
+      values.push(tanggal_masuk);
+      paramIndex++;
+    }
+
+    if (km_saat_servis !== undefined) {
+      updates.push(`km_saat_servis = $${paramIndex}`);
+      values.push(km_saat_servis);
+      paramIndex++;
+    }
+
+    if (biaya_jasa !== undefined) {
+      updates.push(`biaya_jasa = $${paramIndex}`);
+      values.push(biaya_jasa);
+      paramIndex++;
     }
 
     if (diagnosa !== undefined) {
@@ -407,11 +551,12 @@ const updateServis = async (req, res) => {
       );
     }
 
-    if (detail_servis && detail_servis.length > 0) {
+    if (Array.isArray(detail_servis)) {
       const existingDetails = await client.query(
-        'SELECT ds.id, ds.sparepart_id, ds.jumlah, sp.stok FROM detail_servis ds JOIN sparepart sp ON ds.sparepart_id = sp.id WHERE ds.servis_id = $1',
+        'SELECT ds.id, ds.sparepart_id, ds.jumlah, ds.harga_satuan, sp.stok FROM detail_servis ds JOIN sparepart sp ON ds.sparepart_id = sp.id WHERE ds.servis_id = $1',
         [id]
       );
+      const originalPrices = new Map(existingDetails.rows.map((item) => [item.sparepart_id, item.harga_satuan]));
 
       for (const existing of existingDetails.rows) {
         await client.query(
@@ -421,8 +566,6 @@ const updateServis = async (req, res) => {
       }
 
       await client.query('DELETE FROM detail_servis WHERE servis_id = $1', [id]);
-
-      let totalBiaya = 0;
 
       for (const item of detail_servis) {
         const { sparepart_id, jumlah } = item;
@@ -461,9 +604,9 @@ const updateServis = async (req, res) => {
           });
         }
 
-        const hargaSatuan = parseFloat(sparepart.harga_jual);
-        const subtotal = hargaSatuan * parseInt(jumlah);
-        totalBiaya += subtotal;
+        // Pertahankan harga transaksi lama untuk sparepart yang sudah tercatat;
+        // item baru memakai harga jual inventaris saat ini.
+        const hargaSatuan = originalPrices.get(sparepart_id) ?? sparepart.harga_jual;
 
         await client.query(
           `INSERT INTO detail_servis (servis_id, sparepart_id, jumlah, harga_satuan)
@@ -478,16 +621,28 @@ const updateServis = async (req, res) => {
       }
 
       await client.query(
-        'UPDATE servis SET total_biaya = $1 WHERE id = $2',
-        [totalBiaya, id]
+        `UPDATE servis s
+         SET total_biaya = s.biaya_jasa + COALESCE(
+           (SELECT SUM(ds.jumlah * ds.harga_satuan) FROM detail_servis ds WHERE ds.servis_id = s.id), 0
+         )
+         WHERE s.id = $1`,
+        [id]
+      );
+    } else if (biaya_jasa !== undefined) {
+      await client.query(
+        `UPDATE servis
+         SET total_biaya = $1 + COALESCE((SELECT SUM(jumlah * harga_satuan) FROM detail_servis WHERE servis_id = $2), 0)
+         WHERE id = $2`,
+        [biaya_jasa, id]
       );
     }
 
     await client.query('COMMIT');
 
     const finalResult = await query(
-      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya, 
+      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.diagnosa, s.total_biaya,
               s.tanggal_masuk, s.tanggal_selesai, s.tanggal_diambil, s.catatan,
+              s.km_saat_servis, s.biaya_jasa,
               k.id as kendaraan_id, k.merk, k.model, k.nomor_polisi,
               p.id as pelanggan_id, p.nama_lengkap as pelanggan_nama, p.no_telepon as pelanggan_telepon,
               u.id as mekanik_id, u.nama_lengkap as mekanik_nama
@@ -537,7 +692,7 @@ const deleteServis = async (req, res) => {
     const { id } = req.params;
 
     const servisCheck = await client.query(
-      'SELECT id, status FROM servis WHERE id = $1',
+      'SELECT id, status, mekanik_id FROM servis WHERE id = $1',
       [id]
     );
 
@@ -551,6 +706,15 @@ const deleteServis = async (req, res) => {
     }
 
     const currentServis = servisCheck.rows[0];
+
+    if (req.user.role === 'mekanik' && currentServis.mekanik_id !== req.user.id) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({
+        success: false,
+        message: 'Tidak memiliki akses untuk menghapus servis ini',
+        code: 'FORBIDDEN',
+      });
+    }
 
     if (currentServis.status !== 'menunggu' && currentServis.status !== 'batal') {
       await client.query('ROLLBACK');
@@ -637,8 +801,14 @@ const updateStatus = async (req, res) => {
 
     if (status === 'selesai' && currentServis.status !== 'selesai') {
       updates.push('tanggal_selesai = CURRENT_TIMESTAMP');
-    } else if (status === 'diambil' && currentServis.status !== 'diambil') {
+    } else if (status !== 'selesai' && status !== 'diambil') {
+      updates.push('tanggal_selesai = NULL');
+    }
+
+    if (status === 'diambil' && currentServis.status !== 'diambil') {
       updates.push('tanggal_diambil = CURRENT_TIMESTAMP');
+    } else if (status !== 'diambil') {
+      updates.push('tanggal_diambil = NULL');
     }
 
     values.push(id);
@@ -725,12 +895,45 @@ const getServisStats = async (req, res) => {
   }
 };
 
+// Ringkasan tugas khusus untuk mekanik yang sedang login.
+const getMyMechanicStats = async (req, res) => {
+  try {
+    const result = await query(
+      `SELECT COUNT(*)::INTEGER AS total_servis,
+              COUNT(*) FILTER (WHERE status = 'menunggu')::INTEGER AS menunggu,
+              COUNT(*) FILTER (WHERE status = 'proses')::INTEGER AS proses,
+              COUNT(*) FILTER (WHERE status = 'selesai')::INTEGER AS selesai,
+              COUNT(*) FILTER (WHERE status = 'diambil')::INTEGER AS diambil,
+              COUNT(*) FILTER (WHERE status = 'batal')::INTEGER AS batal,
+              COALESCE(SUM(total_biaya) FILTER (WHERE status IN ('selesai', 'diambil')), 0) AS total_pendapatan
+       FROM servis
+       WHERE mekanik_id = $1`,
+      [req.user.id]
+    );
+
+    return res.json({
+      success: true,
+      data: { ringkasan: result.rows[0], bulanan: [] },
+    });
+  } catch (error) {
+    console.error('Get mechanic assigned stats error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Ringkasan tugas mekanik gagal dimuat',
+      code: 'SERVER_ERROR',
+    });
+  }
+};
+
 module.exports = {
+  getMyServis,
   getAllServis,
+  getMyAssignedServis,
   getServisById,
   createServis,
   updateServis,
   deleteServis,
   updateStatus,
   getServisStats,
+  getMyMechanicStats,
 };

@@ -122,9 +122,9 @@
 - [x] **servisController.js** (Core business logic):
   - `getAllServis` - Pagination, search, filter status/mekanik/date range, role-based (mekanik see own)
   - `getServisById` - Full detail + nested detail_servis dengan sparepart info
-  - `createServis` - **Transaksi SQL**: insert servis → loop detail_servis (validate stok, insert, deduct stok) → update total_biaya → commit/rollback
-  - `updateServis` - **Transaksi SQL**: restore old stok → delete old detail → insert new detail (validate stok) → update total_biaya
-  - `deleteServis` - Restore stok, delete detail & servis (only status menunggu/batal)
+  - `createServis` - Admin membuat work order termasuk tanggal masuk, odometer, biaya jasa, penugasan mekanik, dan opsi detail sparepart; kalkulasi total dalam transaksi
+  - `updateServis` - Admin mengoreksi work order; mekanik yang ditugaskan hanya boleh mengubah status dan detail sparepart; perubahan stok dan total biaya dalam transaksi
+  - `deleteServis` - Admin menghapus pesanan berstatus menunggu/batal dan mengembalikan stok sparepart
   - `updateStatus` - Workflow status + auto timestamp (selesai→tanggal_selesai, diambil→tanggal_diambil)
   - `getServisStats` - Ringkasan count per status + total pendapatan + bulanan 12 bulan
 
@@ -134,7 +134,7 @@
 - [x] **pelangganRoutes.js** - `/api/pelanggan/*` (admin/mekanik: CRUD)
 - [x] **kendaraanRoutes.js** - `/api/kendaraan/*` (admin/mekanik: CRUD + by pelanggan)
 - [x] **sparepartRoutes.js** - `/api/sparepart/*` (admin: CRUD; mekanik: read + update stok)
-- [x] **servisRoutes.js** - `/api/servis/*` (admin/mekanik: CRUD + status + stats)
+- [x] **servisRoutes.js** - `/api/servis/*` (Admin: CRUD/search; Mekanik: daftar/detail pesanan sendiri, status, dan detail sparepart pada pesanan yang ditugaskan; pelanggan: riwayat sendiri)
 
 #### App Entry & Config
 - [x] **src/app.js** - Express setup:

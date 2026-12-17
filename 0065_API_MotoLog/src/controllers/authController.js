@@ -20,79 +20,80 @@ const generateTokens = (user) => {
 };
 
 const register = async (req, res) => {
+  let client;
   try {
-    const { username, email, password, role, nama_lengkap, no_telepon } = req.body;
+    const { nama, email, password, no_hp, alamat } = req.body;
+    client = await getClient();
+    await client.query('BEGIN');
 
-    const existingUser = await query(
-      'SELECT id FROM users WHERE username = $1 OR email = $2',
-      [username, email]
+    const existingUser = await client.query(
+      'SELECT id FROM users WHERE LOWER(email) = LOWER($1) UNION ALL SELECT id FROM pelanggan WHERE LOWER(email) = LOWER($1) LIMIT 1',
+      [email]
     );
 
     if (existingUser.rows.length > 0) {
+      await client.query('ROLLBACK');
       return res.status(409).json({
         success: false,
-        message: 'Username atau email sudah terdaftar',
+        message: 'Email sudah terdaftar',
         code: 'USER_EXISTS',
       });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-
-    const result = await query(
+    const username = `pelanggan_${uuidv4().replace(/-/g, '').slice(0, 20)}`;
+    const userResult = await client.query(
       `INSERT INTO users (username, email, password_hash, role, nama_lengkap, no_telepon)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, username, email, role, nama_lengkap, no_telepon, is_active, created_at`,
-      [username, email, passwordHash, role || 'mekanik', nama_lengkap, no_telepon]
+       VALUES ($1, $2, $3, 'pelanggan', $4, $5)
+       RETURNING id`,
+      [username, email.trim().toLowerCase(), passwordHash, nama.trim(), no_hp.trim()]
     );
 
-    const user = result.rows[0];
-    const tokens = generateTokens(user);
+    const userId = userResult.rows[0].id;
+    await client.query(
+      `INSERT INTO pelanggan (user_id, nama_lengkap, no_telepon, email, alamat)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [userId, nama.trim(), no_hp.trim(), email.trim().toLowerCase(), alamat.trim()]
+    );
+    await client.query('COMMIT');
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Registrasi berhasil',
-      data: {
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          role: user.role,
-          nama_lengkap: user.nama_lengkap,
-          no_telepon: user.no_telepon,
-          is_active: user.is_active,
-        },
-        ...tokens,
-      },
+      data: { user_id: userId },
     });
   } catch (error) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Register error:', error);
-    res.status(500).json({
+    if (error.code === '23505') {
+      return res.status(409).json({ success: false, message: 'Email sudah terdaftar', code: 'USER_EXISTS' });
+    }
+    return res.status(500).json({
       success: false,
       message: 'Terjadi kesalahan server',
       code: 'SERVER_ERROR',
     });
+  } finally {
+    if (client) client.release();
   }
 };
-
 const login = async (req, res) => {
   try {
-    const { username, password } = req.body;
-
+    const { email, password } = req.body;
     const result = await query(
-      'SELECT id, username, email, password_hash, role, nama_lengkap, no_telepon, is_active FROM users WHERE username = $1',
-      [username]
+      'SELECT id, username, email, password_hash, role, nama_lengkap, no_telepon, is_active FROM users WHERE LOWER(email) = LOWER($1) OR username = $1 LIMIT 1',
+      [email.trim()]
     );
 
     if (result.rows.length === 0) {
       return res.status(401).json({
         success: false,
-        message: 'Username atau password salah',
+        message: 'Email atau password salah',
         code: 'INVALID_CREDENTIALS',
       });
     }
 
     const user = result.rows[0];
-
     if (!user.is_active) {
       return res.status(401).json({
         success: false,
@@ -102,46 +103,37 @@ const login = async (req, res) => {
     }
 
     const isValidPassword = await bcrypt.compare(password, user.password_hash);
-
     if (!isValidPassword) {
       return res.status(401).json({
         success: false,
-        message: 'Username atau password salah',
+        message: 'Email atau password salah',
         code: 'INVALID_CREDENTIALS',
       });
     }
 
     const tokens = generateTokens(user);
-
-    res.json({
+    return res.json({
       success: true,
       message: 'Login berhasil',
       data: {
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          role: user.role,
-          nama_lengkap: user.nama_lengkap,
-          no_telepon: user.no_telepon,
-          is_active: user.is_active,
-        },
-        ...tokens,
+        access_token: tokens.accessToken,
+        refresh_token: tokens.refreshToken,
+        user_id: user.id,
+        role: user.role,
       },
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Terjadi kesalahan server',
       code: 'SERVER_ERROR',
     });
   }
 };
-
 const refreshToken = async (req, res) => {
   try {
-    const { refreshToken } = req.body;
+    const refreshToken = req.body.refresh_token || req.body.refreshToken;
 
     if (!refreshToken) {
       return res.status(400).json({
@@ -189,7 +181,10 @@ const refreshToken = async (req, res) => {
     res.json({
       success: true,
       message: 'Token berhasil diperbarui',
-      data: tokens,
+      data: {
+        access_token: tokens.accessToken,
+        refresh_token: tokens.refreshToken,
+      },
     });
   } catch (error) {
     console.error('Refresh token error:', error);

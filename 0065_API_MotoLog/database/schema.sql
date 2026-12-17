@@ -15,7 +15,7 @@ CREATE TABLE users (
     username VARCHAR(50) UNIQUE NOT NULL,
     email VARCHAR(100) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'mekanik')),
+    role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'mekanik', 'pelanggan')),
     nama_lengkap VARCHAR(100) NOT NULL,
     no_telepon VARCHAR(20),
     is_active BOOLEAN DEFAULT true,
@@ -26,6 +26,7 @@ CREATE TABLE users (
 -- 2. Tabel Pelanggan
 CREATE TABLE pelanggan (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID UNIQUE REFERENCES users(id) ON DELETE SET NULL,
     nama_lengkap VARCHAR(100) NOT NULL,
     no_telepon VARCHAR(20) NOT NULL,
     email VARCHAR(100),

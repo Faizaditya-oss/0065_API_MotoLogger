@@ -2,7 +2,7 @@ const express = require('express');
 const { body, param, query } = require('express-validator');
 const pelangganController = require('../controllers/pelangganController');
 const { authMiddleware } = require('../middlewares/authMiddleware');
-const { canManagePelanggan } = require('../middlewares/roleMiddleware');
+const { adminOnly, pelangganOnly } = require('../middlewares/roleMiddleware');
 
 const router = express.Router();
 
@@ -10,17 +10,19 @@ const pelangganValidation = [
   body('nama_lengkap').isLength({ min: 2, max: 100 }).withMessage('Nama lengkap 2-100 karakter'),
   body('no_telepon').isMobilePhone('id-ID').withMessage('Nomor telepon tidak valid'),
   body('email').optional().isEmail().withMessage('Email tidak valid'),
-  body('alamat').optional().isLength({ max: 500 }).withMessage('Alamat maksimal 500 karakter'),
+  body('alamat').isLength({ min: 1, max: 500 }).withMessage('Alamat 1-500 karakter'),
+  body('user_id').optional({ nullable: true }).isUUID().withMessage('User ID tidak valid'),
 ];
 
 const idParamValidation = [
   param('id').isUUID().withMessage('ID tidak valid'),
 ];
 
-router.get('/', authMiddleware, canManagePelanggan, pelangganController.getAllPelanggan);
-router.get('/:id', authMiddleware, canManagePelanggan, idParamValidation, pelangganController.getPelangganById);
-router.post('/', authMiddleware, canManagePelanggan, pelangganValidation, pelangganController.createPelanggan);
-router.put('/:id', authMiddleware, canManagePelanggan, idParamValidation, pelangganValidation, pelangganController.updatePelanggan);
-router.delete('/:id', authMiddleware, canManagePelanggan, idParamValidation, pelangganController.deletePelanggan);
+router.get('/me', authMiddleware, pelangganOnly, pelangganController.getMyProfile);
+router.get('/', authMiddleware, adminOnly, pelangganController.getAllPelanggan);
+router.get('/:id', authMiddleware, adminOnly, idParamValidation, pelangganController.getPelangganById);
+router.post('/', authMiddleware, adminOnly, pelangganValidation, pelangganController.createPelanggan);
+router.put('/:id', authMiddleware, adminOnly, idParamValidation, pelangganValidation, pelangganController.updatePelanggan);
+router.delete('/:id', authMiddleware, adminOnly, idParamValidation, pelangganController.deletePelanggan);
 
 module.exports = router;

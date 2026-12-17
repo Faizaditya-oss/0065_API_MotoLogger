@@ -2,7 +2,7 @@ const express = require('express');
 const { body, param, query } = require('express-validator');
 const kendaraanController = require('../controllers/kendaraanController');
 const { authMiddleware } = require('../middlewares/authMiddleware');
-const { canManageKendaraan } = require('../middlewares/roleMiddleware');
+const { adminOnly, canManageKendaraan, pelangganOnly } = require('../middlewares/roleMiddleware');
 
 const router = express.Router();
 
@@ -16,6 +16,8 @@ const kendaraanValidation = [
   body('nomor_mesin').optional().isLength({ max: 50 }).withMessage('Nomor mesin maksimal 50 karakter'),
   body('warna').optional().isLength({ max: 30 }).withMessage('Warna maksimal 30 karakter'),
   body('cc').optional().isInt({ min: 50, max: 2000 }).withMessage('CC tidak valid'),
+  body('km_terakhir').optional().isInt({ min: 0 }).withMessage('Kilometer terakhir tidak valid'),
+  body('foto').optional({ nullable: true }).isString().isLength({ max: 500 }).withMessage('Path foto maksimal 500 karakter'),
 ];
 
 const updateKendaraanValidation = [
@@ -37,11 +39,12 @@ const pelangganIdParamValidation = [
   param('pelangganId').isUUID().withMessage('Pelanggan ID tidak valid'),
 ];
 
+router.get('/me', authMiddleware, pelangganOnly, kendaraanController.getMyKendaraan);
 router.get('/', authMiddleware, canManageKendaraan, kendaraanController.getAllKendaraan);
 router.get('/pelanggan/:pelangganId', authMiddleware, canManageKendaraan, pelangganIdParamValidation, kendaraanController.getKendaraanByPelanggan);
 router.get('/:id', authMiddleware, canManageKendaraan, idParamValidation, kendaraanController.getKendaraanById);
-router.post('/', authMiddleware, canManageKendaraan, kendaraanValidation, kendaraanController.createKendaraan);
-router.put('/:id', authMiddleware, canManageKendaraan, idParamValidation, updateKendaraanValidation, kendaraanController.updateKendaraan);
-router.delete('/:id', authMiddleware, canManageKendaraan, idParamValidation, kendaraanController.deleteKendaraan);
+router.post('/', authMiddleware, adminOnly, kendaraanValidation, kendaraanController.createKendaraan);
+router.put('/:id', authMiddleware, adminOnly, idParamValidation, updateKendaraanValidation, kendaraanController.updateKendaraan);
+router.delete('/:id', authMiddleware, adminOnly, idParamValidation, kendaraanController.deleteKendaraan);
 
 module.exports = router;
