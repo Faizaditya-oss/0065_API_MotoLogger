@@ -171,7 +171,7 @@
 - [ ] Notifikasi (WhatsApp/Email) untuk status servis
 - [ ] Dashboard analytics (pendapatan, sparepart paling laku, mekanik produktif)
 - [ ] Export PDF/Excel laporan servis & stok
-- [ ] Multi-bengkel (cabang) support
+- [x] Membuat dashboard mekanik sesuai pesanan admin 
 
 ---
 
