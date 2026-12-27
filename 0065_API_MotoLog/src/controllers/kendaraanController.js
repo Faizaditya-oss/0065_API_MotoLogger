@@ -242,7 +242,7 @@ const updateKendaraan = async (req, res) => {
 
     const result = await query(
       `UPDATE kendaraan 
-       SET merk = $1, model = $2, tahun = $3, nomor_polisi = $4, nomor_rangka = $5, nomor_mesin = $6, warna = $7, cc = $8,
+       SET merk = $1, model = $2, tahun = $3, nomor_polisi = $4, nomor_rangka = COALESCE($5, nomor_rangka), nomor_mesin = COALESCE($6, nomor_mesin), warna = $7, cc = COALESCE($8, cc),
            km_terakhir = COALESCE($9, km_terakhir), foto = COALESCE($10, foto), updated_at = CURRENT_TIMESTAMP
        WHERE id = $11
        RETURNING id, pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir, foto, is_active, updated_at`,
