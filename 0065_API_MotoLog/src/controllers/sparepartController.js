@@ -10,7 +10,7 @@ const getAllSparepart = async (req, res) => {
     let paramIndex = 1;
 
     if (search) {
-      whereClause += ` AND (kode_sparepart ILIKE $${paramIndex} OR nama_sparepart ILIKE $${paramIndex} OR merk ILIKE $${paramIndex})`;
+      whereClause += ` AND (kode_sparepart ILIKE $${paramIndex} OR nama_sparepart ILIKE $${paramIndex} OR kategori ILIKE $${paramIndex} OR merk ILIKE $${paramIndex})`;
       params.push(`%${search}%`);
       paramIndex++;
     }
