@@ -156,8 +156,8 @@ const updateSparepart = async (req, res) => {
 
     const result = await query(
       `UPDATE sparepart 
-       SET kode_sparepart = $1, nama_sparepart = $2, merk = $3, kategori = $4, 
-           harga_beli = $5, harga_jual = $6, stok = $7, satuan = $8, is_active = $9
+       SET kode_sparepart = $1, nama_sparepart = $2, merk = COALESCE($3, merk), kategori = $4, 
+           harga_beli = $5, harga_jual = $6, stok = COALESCE($7, stok), satuan = COALESCE($8, satuan), is_active = $9
        WHERE id = $10
        RETURNING id, kode_sparepart, nama_sparepart, merk, kategori, harga_beli, harga_jual, stok, satuan, is_active, updated_at`,
       [kode_sparepart, nama_sparepart, merk, kategori, harga_beli, harga_jual, stok, satuan, is_active, id]
