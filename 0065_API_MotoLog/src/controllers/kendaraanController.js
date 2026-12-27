@@ -4,7 +4,9 @@ const getMyKendaraan = async (req, res) => {
   try {
     const result = await query(
       `SELECT k.id, k.pelanggan_id, k.merk, k.model, k.tahun, k.nomor_polisi,
-              k.warna, k.km_terakhir, k.created_at
+              k.warna, k.km_terakhir, k.foto, k.created_at,
+              (SELECT MAX(s.tanggal_masuk)::date::text FROM servis s
+               WHERE s.kendaraan_id = k.id AND s.status = 'selesai') AS tanggal_servis_terakhir
        FROM kendaraan k
        JOIN pelanggan p ON p.id = k.pelanggan_id
        WHERE p.user_id = $1 AND p.is_active = true
