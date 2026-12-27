@@ -7,7 +7,7 @@ const getMyKendaraan = async (req, res) => {
               k.warna, k.km_terakhir, k.created_at
        FROM kendaraan k
        JOIN pelanggan p ON p.id = k.pelanggan_id
-       WHERE p.user_id = $1
+       WHERE p.user_id = $1 AND p.is_active = true
        ORDER BY k.created_at DESC`,
       [req.user.id]
     );
@@ -145,14 +145,14 @@ const createKendaraan = async (req, res) => {
     const { pelanggan_id, merk, model, tahun, nomor_polisi, nomor_rangka, nomor_mesin, warna, cc, km_terakhir = 0, foto = null } = req.body;
 
     const pelangganCheck = await query(
-      'SELECT id FROM pelanggan WHERE id = $1',
+      'SELECT id FROM pelanggan WHERE id = $1 AND is_active = true',
       [pelanggan_id]
     );
 
     if (pelangganCheck.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        message: 'Pelanggan tidak ditemukan',
+        message: 'Pelanggan tidak ditemukan atau sedang dinonaktifkan',
         code: 'PELANGGAN_NOT_FOUND',
       });
     }
