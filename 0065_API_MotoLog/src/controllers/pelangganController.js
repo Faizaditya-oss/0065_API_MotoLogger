@@ -3,9 +3,9 @@ const { query } = require('../config/db');
 const getMyProfile = async (req, res) => {
   try {
     const result = await query(
-      `SELECT id, user_id, nama_lengkap, no_telepon, email, alamat, created_at, updated_at
+      `SELECT id, user_id, nama_lengkap, no_telepon, email, alamat, is_active, created_at, updated_at
        FROM pelanggan
-       WHERE user_id = $1`,
+       WHERE user_id = $1 AND is_active = true`,
       [req.user.id]
     );
 
@@ -54,7 +54,7 @@ const getAllPelanggan = async (req, res) => {
 
     const result = await query(
       `SELECT p.id, p.user_id, p.nama_lengkap, p.no_telepon, p.email, p.alamat,
-              p.created_at, p.updated_at, COUNT(k.id)::INTEGER AS jumlah_kendaraan
+              p.created_at, p.updated_at, p.is_active, COUNT(k.id)::INTEGER AS jumlah_kendaraan
        FROM pelanggan p
        LEFT JOIN kendaraan k ON k.pelanggan_id = p.id
        ${whereClause}
@@ -89,7 +89,7 @@ const getPelangganById = async (req, res) => {
     const { id } = req.params;
 
     const result = await query(
-      'SELECT id, nama_lengkap, no_telepon, email, alamat, created_at, updated_at FROM pelanggan WHERE id = $1',
+      'SELECT id, user_id, nama_lengkap, no_telepon, email, alamat, is_active, created_at, updated_at FROM pelanggan WHERE id = $1',
       [id]
     );
 
@@ -225,9 +225,9 @@ const updatePelanggan = async (req, res) => {
 
     const result = await query(
       `UPDATE pelanggan 
-       SET nama_lengkap = $1, no_telepon = $2, email = $3, alamat = $4
+       SET nama_lengkap = $1, no_telepon = $2, email = $3, alamat = $4, updated_at = CURRENT_TIMESTAMP
        WHERE id = $5
-       RETURNING id, nama_lengkap, no_telepon, email, alamat, updated_at`,
+       RETURNING id, user_id, nama_lengkap, no_telepon, email, alamat, is_active, updated_at`,
       [nama_lengkap, no_telepon, email, alamat, id]
     );
 
@@ -249,6 +249,41 @@ const updatePelanggan = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Terjadi kesalahan server',
+      code: 'SERVER_ERROR',
+    });
+  }
+};
+
+const setPelangganStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { is_active } = req.body;
+    const result = await query(
+      `UPDATE pelanggan
+       SET is_active = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING id, user_id, nama_lengkap, no_telepon, email, alamat, is_active, updated_at`,
+      [is_active, id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Pelanggan tidak ditemukan',
+        code: 'PELANGGAN_NOT_FOUND',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: is_active ? 'Pelanggan berhasil diaktifkan' : 'Pelanggan berhasil dinonaktifkan; kendaraan dan riwayat servis tetap tersimpan',
+      data: result.rows[0],
+    });
+  } catch (error) {
+    console.error('Set pelanggan status error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Status pelanggan gagal diperbarui',
       code: 'SERVER_ERROR',
     });
   }
@@ -315,5 +350,6 @@ module.exports = {
   getPelangganById,
   createPelanggan,
   updatePelanggan,
+  setPelangganStatus,
   deletePelanggan,
 };

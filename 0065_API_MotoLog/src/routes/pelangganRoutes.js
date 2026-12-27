@@ -18,11 +18,16 @@ const idParamValidation = [
   param('id').isUUID().withMessage('ID tidak valid'),
 ];
 
+const customerStatusValidation = [
+  body('is_active').isBoolean().withMessage('Status aktif harus boolean'),
+];
+
 router.get('/me', authMiddleware, pelangganOnly, pelangganController.getMyProfile);
 router.get('/', authMiddleware, adminOnly, pelangganController.getAllPelanggan);
 router.get('/:id', authMiddleware, adminOnly, idParamValidation, pelangganController.getPelangganById);
 router.post('/', authMiddleware, adminOnly, pelangganValidation, pelangganController.createPelanggan);
 router.put('/:id', authMiddleware, adminOnly, idParamValidation, pelangganValidation, pelangganController.updatePelanggan);
+router.patch('/:id/status', authMiddleware, adminOnly, idParamValidation, customerStatusValidation, pelangganController.setPelangganStatus);
 router.delete('/:id', authMiddleware, adminOnly, idParamValidation, pelangganController.deletePelanggan);
 
 module.exports = router;
