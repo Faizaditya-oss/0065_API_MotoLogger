@@ -8,6 +8,7 @@
     "dev": "nodemon src/app.js",
     "test": "jest --coverage",
     "db:migrate": "node database/run-migrations.js",
+    "db:migrate:customer-deactivation": "node database/run-customer-deactivation-migration.js",
     "db:seed": "node database/seed.sql"
   },
   "keywords": [
