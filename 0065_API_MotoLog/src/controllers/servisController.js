@@ -14,13 +14,22 @@ const getMyServis = async (req, res) => {
     const rawLimit = Number.parseInt(req.query.limit, 10);
     const limit = Number.isInteger(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 50;
     const result = await query(
-      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.total_biaya,
+      `SELECT s.id, s.nomor_servis, s.status, s.keluhan, s.total_biaya, s.biaya_jasa,
               s.tanggal_masuk, s.tanggal_selesai, s.tanggal_diambil,
-              k.id AS kendaraan_id, k.nomor_polisi, k.merk, k.model
+              k.id AS kendaraan_id, k.nomor_polisi, k.merk, k.model,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'id', ds.id, 'servis_id', ds.servis_id, 'sparepart_id', ds.sparepart_id,
+                  'jumlah', ds.jumlah, 'harga_satuan', ds.harga_satuan, 'subtotal', ds.subtotal,
+                  'kode_sparepart', sp.kode_sparepart, 'nama_sparepart', sp.nama_sparepart
+                ) ORDER BY ds.created_at)
+                FROM detail_servis ds JOIN sparepart sp ON sp.id = ds.sparepart_id
+                WHERE ds.servis_id = s.id
+              ), '[]'::json) AS detail_servis
        FROM servis s
        JOIN kendaraan k ON k.id = s.kendaraan_id
        JOIN pelanggan p ON p.id = k.pelanggan_id
-       WHERE p.user_id = $1
+       WHERE p.user_id = $1 AND p.is_active = true
        ORDER BY s.tanggal_masuk DESC
        LIMIT $2`,
       [req.user.id, limit]
