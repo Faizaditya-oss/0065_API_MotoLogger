@@ -246,7 +246,9 @@ const createServis = async (req, res) => {
       tanggal_masuk, km_saat_servis = 0, biaya_jasa = 0 } = req.body;
 
     const kendaraanCheck = await client.query(
-      'SELECT id FROM kendaraan WHERE id = $1',
+      `SELECT k.id FROM kendaraan k
+       JOIN pelanggan p ON p.id = k.pelanggan_id
+       WHERE k.id = $1 AND p.is_active = true`,
       [kendaraan_id]
     );
 
@@ -254,7 +256,7 @@ const createServis = async (req, res) => {
       await client.query('ROLLBACK');
       return res.status(404).json({
         success: false,
-        message: 'Kendaraan tidak ditemukan',
+        message: 'Kendaraan tidak ditemukan atau pelanggan pemiliknya sedang dinonaktifkan',
         code: 'KENDARAAN_NOT_FOUND',
       });
     }
@@ -337,7 +339,7 @@ const createServis = async (req, res) => {
           });
         }
 
-        const hargaSatuan = sparepart.harga_jual;
+        const hargaSatuan = item.harga_satuan ?? sparepart.harga_jual;
 
         await client.query(
           `INSERT INTO detail_servis (servis_id, sparepart_id, jumlah, harga_satuan)
@@ -615,7 +617,7 @@ const updateServis = async (req, res) => {
 
         // Pertahankan harga transaksi lama untuk sparepart yang sudah tercatat;
         // item baru memakai harga jual inventaris saat ini.
-        const hargaSatuan = originalPrices.get(sparepart_id) ?? sparepart.harga_jual;
+        const hargaSatuan = item.harga_satuan ?? originalPrices.get(sparepart_id) ?? sparepart.harga_jual;
 
         await client.query(
           `INSERT INTO detail_servis (servis_id, sparepart_id, jumlah, harga_satuan)
