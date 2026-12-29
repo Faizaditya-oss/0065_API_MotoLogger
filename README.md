@@ -155,35 +155,48 @@
 
 ---
 
-### 📅 Minggu 2 (Target) - Testing & Documentation
-**Status: ⏳ BELUM MULAI**
+### Minggu 2 - Integrasi, Pengujian, dan Dokumentasi
+**Status: SEBAGIAN SELESAI**
 
-- [x] Memastikan backend dengan frontend terintegrasi
-- [x] Testing fitur Registrasi & Login
-- [x] Membedakan dashboard admin, mekanik, pelanggan.
-
----
-
-### 📅 Minggu 3 (Target) - Advanced Features
-**Status: ⏳ BELUM MULAI**
-
-- [ ] File upload (foto kendaraan, struk servis)
-- [ ] Notifikasi (WhatsApp/Email) untuk status servis
-- [ ] Dashboard analytics (pendapatan, sparepart paling laku, mekanik produktif)
-- [ ] Export PDF/Excel laporan servis & stok
-- [x] Membuat dashboard mekanik sesuai pesanan admin 
+- [x] Menghubungkan API backend dengan aplikasi Android.
+- [x] Menguji registrasi dan login pada aplikasi.
+- [x] Menampilkan dashboard Admin, Mekanik, dan Pelanggan sesuai akun.
+- [x] Menyediakan CRUDS pelanggan, kendaraan, sparepart, akun staf, dan transaksi servis.
+- [x] Menyediakan penugasan mekanik, perubahan status, pencarian servis, serta penghitungan stok dan total.
+- [x] Menambahkan pengembalian stok dan penghitungan ulang total saat item servis dihapus.
+- [x] Memeriksa transaksi item dengan tabel PostgreSQL sementara, termasuk stok kurang dan rollback.
+- [x] Memperbarui dokumentasi endpoint dan panduan menjalankan backend.
+- [ ] Menjalankan pengujian otomatis menyeluruh dan verifikasi end-to-end pada perangkat untuk semua alur.
 
 ---
 
-### 📅 Minggu 4 (Target) - Production Ready
-**Status: ⏳ BELUM MULAI**
+### Minggu 3 - Fitur Lanjutan
+**Status: SEBAGIAN SELESAI**
 
-- [ ] Dockerfile & docker-compose.yml
-- [ ] CI/CD pipeline (GitHub Actions)
-- [ ] Migration system (node-pg-migrate)
-- [ ] Logging production (winston + rotation)
-- [ ] Monitoring (health, metrics, alerting)
-- [ ] Load testing & optimization
+- [x] Mendukung metadata foto kendaraan pada API. Berkas foto disimpan lokal di perangkat Android sesuai REQ-12.
+- [x] Menyediakan rincian servis dan sparepart untuk ekspor nota PDF lokal di Android sesuai REQ-34 dan REQ-35.
+- [x] Menyediakan kilometer dan tanggal servis terakhir untuk rekomendasi REQ-33.
+- [x] Menambahkan migrasi target awal rekomendasi dan penyesuaian pembacaan kendaraan ketika migrasi belum diterapkan.
+- [x] Menyediakan ringkasan statistik servis dan antrean mekanik.
+- [ ] Menerapkan migrasi rekomendasi pada database utama dengan akun pemilik tabel kendaraan.
+- [ ] Memverifikasi pengingat kilometer/tanggal pada perangkat menggunakan data nyata.
+- [ ] Upload berkas foto ke server, jika kelak diperlukan untuk berbagi foto antarperangkat.
+- [ ] Notifikasi WhatsApp/Email.
+- [ ] Analitik lanjutan sparepart terlaris dan produktivitas mekanik.
+- [ ] Ekspor laporan servis dan stok ke PDF/Excel dari backend.
+
+---
+
+### Minggu 4 - Persiapan Produksi
+**Status: BELUM SELESAI**
+
+- [ ] Dockerfile dan docker-compose.yml.
+- [ ] CI/CD dengan GitHub Actions.
+- [x] Menyediakan skrip migrasi SQL untuk registrasi, status pelanggan, dan rekomendasi.
+- [ ] Menyiapkan pengelolaan versi migrasi otomatis untuk lingkungan produksi.
+- [ ] Logging produksi dan rotasi log.
+- [ ] Monitoring, metrik, dan alerting.
+- [ ] Pengujian beban dan optimasi berdasarkan hasil pengukuran.
 
 ---
 
