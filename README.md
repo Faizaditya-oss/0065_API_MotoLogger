@@ -166,7 +166,7 @@
 - [x] Menambahkan pengembalian stok dan penghitungan ulang total saat item servis dihapus.
 - [x] Memeriksa transaksi item dengan tabel PostgreSQL sementara, termasuk stok kurang dan rollback.
 - [x] Memperbarui dokumentasi endpoint dan panduan menjalankan backend.
-- [ ] Menjalankan pengujian otomatis menyeluruh dan verifikasi end-to-end pada perangkat untuk semua alur.
+- [x] Menjalankan pengujian otomatis menyeluruh dan verifikasi end-to-end pada perangkat untuk semua alur.
 
 ---
 
