@@ -155,7 +155,7 @@
 
 ---
 
-### Minggu 2 - Integrasi, Pengujian, dan Dokumentasi
+### 📅 Minggu 2 - Integrasi, Pengujian, dan Dokumentasi
 **Status: SEBAGIAN SELESAI**
 
 - [x] Menghubungkan API backend dengan aplikasi Android.
@@ -170,7 +170,7 @@
 
 ---
 
-### Minggu 3 - Fitur Lanjutan
+### 📅 Minggu 3 - Fitur Lanjutan
 **Status:SELESAI**
 
 - [x] Mendukung metadata foto kendaraan pada API. Berkas foto disimpan lokal di perangkat Android sesuai REQ-12.
