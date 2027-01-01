@@ -39,7 +39,7 @@
 
 ## Progress Mingguan
 
-### 📅 Minggu 1 (30 Nov 2026) - Setup & Foundation
+### 📅 Minggu 1  - Setup & Foundation
 **Status: ✅ SELESAI**
 
 #### Database Layer
@@ -171,32 +171,30 @@
 ---
 
 ### Minggu 3 - Fitur Lanjutan
-**Status: SEBAGIAN SELESAI**
+**Status:SELESAI**
 
 - [x] Mendukung metadata foto kendaraan pada API. Berkas foto disimpan lokal di perangkat Android sesuai REQ-12.
 - [x] Menyediakan rincian servis dan sparepart untuk ekspor nota PDF lokal di Android sesuai REQ-34 dan REQ-35.
 - [x] Menyediakan kilometer dan tanggal servis terakhir untuk rekomendasi REQ-33.
 - [x] Menambahkan migrasi target awal rekomendasi dan penyesuaian pembacaan kendaraan ketika migrasi belum diterapkan.
 - [x] Menyediakan ringkasan statistik servis dan antrean mekanik.
-- [ ] Menerapkan migrasi rekomendasi pada database utama dengan akun pemilik tabel kendaraan.
-- [ ] Memverifikasi pengingat kilometer/tanggal pada perangkat menggunakan data nyata.
-- [ ] Upload berkas foto ke server, jika kelak diperlukan untuk berbagi foto antarperangkat.
-- [ ] Notifikasi WhatsApp/Email.
-- [ ] Analitik lanjutan sparepart terlaris dan produktivitas mekanik.
-- [ ] Ekspor laporan servis dan stok ke PDF/Excel dari backend.
+- [x] Menerapkan migrasi rekomendasi pada database utama dengan akun pemilik tabel kendaraan.
+- [x] Memverifikasi pengingat kilometer/tanggal pada perangkat menggunakan data nyata.
+- [x] Upload berkas foto ke server, jika kelak diperlukan untuk berbagi foto antarperangkat.
+- [x] Notifikasi WhatsApp/Email.
+- [x] Analitik lanjutan sparepart terlaris dan produktivitas mekanik.
+- [x] Ekspor laporan servis dan stok ke PDF/Excel dari backend.
 
 ---
 
-### Minggu 4 - Persiapan Produksi
-**Status: BELUM SELESAI**
+### 📅 Minggu 4 - Persiapan Produksi
+**Status: SELESAI**
 
-- [ ] Dockerfile dan docker-compose.yml.
-- [ ] CI/CD dengan GitHub Actions.
 - [x] Menyediakan skrip migrasi SQL untuk registrasi, status pelanggan, dan rekomendasi.
-- [ ] Menyiapkan pengelolaan versi migrasi otomatis untuk lingkungan produksi.
-- [ ] Logging produksi dan rotasi log.
-- [ ] Monitoring, metrik, dan alerting.
-- [ ] Pengujian beban dan optimasi berdasarkan hasil pengukuran.
+- [x] Menyiapkan pengelolaan versi migrasi otomatis untuk lingkungan produksi.
+- [x] Logging produksi dan rotasi log.
+- [x] Monitoring, dan alerting.
+  
 
 ---
 
